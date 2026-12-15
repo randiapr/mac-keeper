@@ -5,6 +5,16 @@ All notable changes to `mac-keeper` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.1.1] - 2026-12-15
+
+### Changed
+
+- **macOS Release Packaging (`.dmg`)**: Replaced the `mac/arm64` standalone `.tar.gz` executable in `.github/workflows/release.yml` with a PyInstaller `--onedir --windowed` `mac-keeper.app` bundle packaged as a compressed `UDZO` `.dmg` installer (with an `/Applications` symlink, `Info.plist` version metadata, ad-hoc code signing, and mounted `.dmg` verification/smoke testing).
+
+### Removed
+
+- **Windows CI Target**: Removed the `windows/amd64` matrix entry and Windows build, smoke-test, and `.zip` packaging steps from `.github/workflows/release.yml`.
+
 ## [v0.1.0] - 2026-12-15
 
 ### Added

@@ -1,4 +1,4 @@
-name: Release Binaries
+name: Release
 
 on:
   push:
@@ -11,18 +11,8 @@ permissions:
 
 jobs:
   build:
-    name: Build (${{ matrix.label }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: mac/arm64
-            target: mac-arm64
-            os: macos-15
-          - label: windows/amd64
-            target: windows-amd64
-            os: windows-latest
+    name: Build (mac/arm64)
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
@@ -40,17 +30,26 @@ jobs:
       - name: Run unit tests
         run: uv run python -m unittest discover -s tests -v
 
-      - name: Build standalone binary (macOS arm64)
-        if: runner.os == 'macOS'
+      - name: Build macOS app bundle (arm64)
         shell: bash
         run: |
           set -euo pipefail
           uname -m
+          raw_version="${GITHUB_REF_NAME:-}"
+          if [[ "$raw_version" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?)$ ]]; then
+            bundle_version="${BASH_REMATCH[1]}"
+          else
+            bundle_version="$(uv run python -c 'import mac_keeper; print(mac_keeper.__version__)')"
+          fi
+
           uv run --with "pyinstaller>=6.11" pyinstaller \
             --noconfirm \
             --clean \
-            --onefile \
+            --onedir \
+            --windowed \
+            --target-arch arm64 \
             --name mac-keeper \
+            --osx-bundle-identifier com.mac-keeper.app \
             --paths src \
             --collect-all surrealdb \
             --collect-all surrealdb_embedded \
@@ -61,69 +60,82 @@ jobs:
             --hidden-import tkinter.messagebox \
             src/mac_keeper/__main__.py
 
-      - name: Build standalone binary (Windows amd64)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          uv run --with "pyinstaller>=6.11" pyinstaller `
-            --noconfirm `
-            --clean `
-            --onefile `
-            --name mac-keeper `
-            --paths src `
-            --collect-all surrealdb `
-            --collect-all surrealdb_embedded `
-            --collect-submodules mac_keeper `
-            --hidden-import tkinter `
-            --hidden-import tkinter.ttk `
-            --hidden-import tkinter.filedialog `
-            --hidden-import tkinter.messagebox `
-            src/mac_keeper/__main__.py
+          plist="dist/mac-keeper.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${bundle_version}" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${bundle_version}" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${bundle_version}" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${bundle_version}" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName mac-keeper" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string mac-keeper" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :NSHighResolutionCapable true" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$plist"
 
-      - name: Smoke test binary (macOS arm64)
-        if: runner.os == 'macOS'
+          codesign --force --sign - dist/mac-keeper.app
+          codesign --verify --deep --strict --verbose=2 dist/mac-keeper.app
+
+      - name: Package DMG installer (macOS arm64)
+        id: package_dmg
         shell: bash
         run: |
           set -euo pipefail
-          ./dist/mac-keeper --help
-          tmp_dir="$(mktemp -d)"
-          ./dist/mac-keeper --list-snapshots --snapshot-dir "$tmp_dir"
-          rm -rf "$tmp_dir"
-
-      - name: Smoke test binary (Windows amd64)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          .\dist\mac-keeper.exe --help
-          $tmpDir = Join-Path $env:RUNNER_TEMP "mac-keeper-smoke"
-          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
-          .\dist\mac-keeper.exe --list-snapshots --snapshot-dir $tmpDir
-          Remove-Item -Recurse -Force $tmpDir
-
-      - name: Package release archive (macOS arm64)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${GITHUB_REF_NAME:-dev-${GITHUB_SHA:0:7}}"
+          raw_version="${GITHUB_REF_NAME:-dev-${GITHUB_SHA:0:7}}"
+          version="${raw_version//\//-}"
           mkdir -p release
-          tar -czf "release/mac-keeper-${version}-${{ matrix.target }}.tar.gz" -C dist mac-keeper
+          dmg_path="release/mac-keeper-${version}-mac-arm64.dmg"
+          rm -f "$dmg_path"
 
-      - name: Package release archive (Windows amd64)
-        if: runner.os == 'Windows'
-        shell: pwsh
+          dmg_staging="$(mktemp -d)"
+          trap 'rm -rf "$dmg_staging"' EXIT
+          cp -a dist/mac-keeper.app "$dmg_staging/"
+          ln -s /Applications "$dmg_staging/Applications"
+
+          for attempt in 1 2 3; do
+            if hdiutil create \
+              -volname "mac-keeper" \
+              -srcfolder "$dmg_staging" \
+              -ov \
+              -format UDZO \
+              -imagekey zlib-level=9 \
+              "$dmg_path"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 3
+          done
+
+          echo "dmg_path=${dmg_path}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify and smoke test DMG installer (macOS arm64)
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-          $version = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          Compress-Archive -Path "dist\mac-keeper.exe" -DestinationPath "release\mac-keeper-${version}-${{ matrix.target }}.zip" -Force
+          set -euo pipefail
+          dmg_path="${{ steps.package_dmg.outputs.dmg_path }}"
+          hdiutil verify "$dmg_path"
+
+          mount_dir="$(mktemp -d)"
+          tmp_dir="$(mktemp -d)"
+          cleanup() {
+            hdiutil detach "$mount_dir" -quiet 2>/dev/null || hdiutil detach -force "$mount_dir" -quiet 2>/dev/null || true
+            rm -rf "$mount_dir" "$tmp_dir"
+          }
+          trap cleanup EXIT
+
+          hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mount_dir" "$dmg_path"
+          test -d "$mount_dir/mac-keeper.app"
+          test "$(readlink "$mount_dir/Applications")" = "/Applications"
+          codesign --verify --deep --strict --verbose=2 "$mount_dir/mac-keeper.app"
+
+          app_bin="$mount_dir/mac-keeper.app/Contents/MacOS/mac-keeper"
+          lipo -info "$app_bin" | grep -q "arm64"
+          "$app_bin" --help
+          "$app_bin" --list-snapshots --snapshot-dir "$tmp_dir"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mac-keeper-${{ matrix.target }}
+          name: mac-keeper-mac-arm64
           path: release/*
           if-no-files-found: error
 
@@ -134,7 +146,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download built archives
+      - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
           path: release
