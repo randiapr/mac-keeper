@@ -26,7 +26,7 @@ def is_mac_keeper_process(proc: ProcessMetrics, self_pid: int, parent_pid: int) 
         return True
     name_lower = proc.name.lower()
     cmd_lower = proc.command.lower()
-    if name_lower in {"mac-keeper", "mac_keeper"}:
+    if name_lower in {"mac-keeper", "mac_keeper", "mac keeper"}:
         return True
     if proc.pid == parent_pid and ("mac-keeper" in cmd_lower or "mac_keeper" in cmd_lower):
         return True

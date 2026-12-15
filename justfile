@@ -42,7 +42,11 @@ build:
 
 # Build standalone binary for the current OS/arch using PyInstaller
 build-bin:
-    uv run --with "pyinstaller>=6.11" pyinstaller --noconfirm --clean --onefile --name mac-keeper --paths src --collect-all surrealdb --collect-all surrealdb_embedded --collect-submodules mac_keeper --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox src/mac_keeper/__main__.py
+    uv run --with "pyinstaller>=6.11" pyinstaller --noconfirm --clean --onefile --name mac-keeper --icon src/mac_keeper/assets/mac-keeper.icns --paths src --collect-all surrealdb --collect-all surrealdb_embedded --collect-submodules mac_keeper --collect-data mac_keeper --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox src/mac_keeper/__main__.py
+
+# Build macOS .app bundle with application icon using PyInstaller
+build-app:
+    uv run --with "pyinstaller>=6.11" pyinstaller --noconfirm --clean --onedir --windowed --name mac-keeper --icon src/mac_keeper/assets/mac-keeper.icns --osx-bundle-identifier com.mac-keeper.app --paths src --collect-all surrealdb --collect-all surrealdb_embedded --collect-submodules mac_keeper --collect-data mac_keeper --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox src/mac_keeper/__main__.py
 
 # Remove build artifacts and Python caches
 clean:

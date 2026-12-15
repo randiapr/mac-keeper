@@ -391,5 +391,38 @@ class TestLiveMonitorSmoke(unittest.TestCase):
         )
 
 
+class TestApplicationIconAssets(unittest.TestCase):
+    def test_packaged_icon_assets_exist_and_have_valid_headers(self) -> None:
+        import struct
+
+        from mac_keeper.ui.icons import (
+            APP_ICON_ICNS,
+            APP_ICON_PNG,
+            TOOLBAR_ICON_PNG,
+            get_asset_path,
+            load_photo_image,
+        )
+
+        icns_path = get_asset_path(APP_ICON_ICNS)
+        self.assertIsNotNone(icns_path)
+        assert icns_path is not None
+        icns_bytes = icns_path.read_bytes()
+        self.assertEqual(icns_bytes[:4], b"icns")
+        declared_size = struct.unpack(">I", icns_bytes[4:8])[0]
+        self.assertEqual(declared_size, len(icns_bytes))
+
+        for filename, expected_size in ((APP_ICON_PNG, (256, 256)), (TOOLBAR_ICON_PNG, (24, 24))):
+            png_path = get_asset_path(filename)
+            self.assertIsNotNone(png_path)
+            assert png_path is not None
+            png_bytes = png_path.read_bytes()
+            self.assertEqual(png_bytes[:8], b"\x89PNG\r\n\x1a\n")
+            width, height = struct.unpack(">II", png_bytes[16:24])
+            self.assertEqual((width, height), expected_size)
+
+        self.assertIsNone(get_asset_path("does-not-exist.png"))
+        self.assertIsNone(load_photo_image("does-not-exist.png"))
+
+
 if __name__ == "__main__":
     unittest.main()

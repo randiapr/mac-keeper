@@ -49,11 +49,13 @@ jobs:
             --windowed \
             --target-arch arm64 \
             --name mac-keeper \
+            --icon src/mac_keeper/assets/mac-keeper.icns \
             --osx-bundle-identifier com.mac-keeper.app \
             --paths src \
             --collect-all surrealdb \
             --collect-all surrealdb_embedded \
             --collect-submodules mac_keeper \
+            --collect-data mac_keeper \
             --hidden-import tkinter \
             --hidden-import tkinter.ttk \
             --hidden-import tkinter.filedialog \
@@ -65,8 +67,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${bundle_version}" "$plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${bundle_version}" "$plist" || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${bundle_version}" "$plist"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName mac-keeper" "$plist" || \
-            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string mac-keeper" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Mac Keeper" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Mac Keeper" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName Mac Keeper" "$plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleName string Mac Keeper" "$plist"
           /usr/libexec/PlistBuddy -c "Set :NSHighResolutionCapable true" "$plist" || \
             /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$plist"
 
@@ -91,7 +95,7 @@ jobs:
 
           for attempt in 1 2 3; do
             if hdiutil create \
-              -volname "mac-keeper" \
+              -volname "Mac Keeper" \
               -srcfolder "$dmg_staging" \
               -ov \
               -format UDZO \
@@ -124,6 +128,8 @@ jobs:
 
           hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mount_dir" "$dmg_path"
           test -d "$mount_dir/mac-keeper.app"
+          test -f "$mount_dir/mac-keeper.app/Contents/Resources/mac-keeper.icns"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$mount_dir/mac-keeper.app/Contents/Info.plist")" = "mac-keeper.icns"
           test "$(readlink "$mount_dir/Applications")" = "/Applications"
           codesign --verify --deep --strict --verbose=2 "$mount_dir/mac-keeper.app"
 

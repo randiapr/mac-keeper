@@ -5,6 +5,16 @@ All notable changes to `mac-keeper` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.1.2] - 2026-12-15
+
+### Added
+
+- **Application Icon**: Added custom transparent macOS squircle icon assets (`src/mac_keeper/assets/mac-keeper.icns`, `mac-keeper.png`, and `mac-keeper-24.png`), runtime Tkinter window/Dock & toolbar icon loading (`src/mac_keeper/ui/icons.py`), setuptools package-data configuration, local `just build-app` recipe, and PyInstaller `.app` bundle icon embedding & DMG verification in `.github/workflows/release.yml`.
+
+### Changed
+
+- **UI Branding (`Mac Keeper`)**: Renamed user-facing UI titles from `mac-keeper` to `Mac Keeper`, including the main window title, top toolbar title, macOS app bundle `CFBundleDisplayName` / `CFBundleName`, DMG volume name, and process self-exclusion matching.
+
 ## [v0.1.1] - 2026-12-15
 
 ### Changed

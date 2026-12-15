@@ -24,6 +24,7 @@ from mac_keeper.snapshots import (
     export_snapshot_json,
     export_snapshot_markdown,
 )
+from mac_keeper.ui.icons import TOOLBAR_ICON_PNG, apply_window_icon, load_photo_image
 from mac_keeper.ui.inspector import ProcessInspectorWindow
 from mac_keeper.ui.snapshot_views import SnapshotsPanel
 from mac_keeper.ui.theme import COLORS, FONT_FAMILY, MONO_FAMILY, configure_styles
@@ -41,10 +42,12 @@ class MacKeeperApp:
         refresh_seconds: float = 2.0,
     ) -> None:
         self.root = root
-        self.root.title("mac-keeper — macOS Activity & I/O Monitor")
+        self.root.title("Mac Keeper — macOS Activity & I/O Monitor")
         self.root.geometry("1260x800")
         self.root.minsize(980, 620)
         configure_styles(self.root)
+        self._app_icon = apply_window_icon(self.root)
+        self._toolbar_icon = load_photo_image(TOOLBAR_ICON_PNG, master=self.root)
 
         self._monitor = SystemMonitor()
         self._store = SnapshotStore(snapshot_dir)
@@ -92,9 +95,16 @@ class MacKeeperApp:
         left = tk.Frame(toolbar, bg=COLORS["surface"])
         left.pack(side=tk.LEFT)
 
+        if self._toolbar_icon is not None:
+            tk.Label(
+                left,
+                image=self._toolbar_icon,
+                bg=COLORS["surface"],
+            ).pack(side=tk.LEFT, padx=(0, 8))
+
         tk.Label(
             left,
-            text="mac-keeper",
+            text="Mac Keeper",
             bg=COLORS["surface"],
             fg=COLORS["text"],
             font=(FONT_FAMILY, 14, "bold"),

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mac-keeper"
-version = "0.1.1"
+version = "0.1.2"
 description = "macOS Activity Monitor-style process and network I/O watcher with Tkinter UI and snapshot support"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,3 +17,6 @@ mac-keeper = "mac_keeper.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"mac_keeper.assets" = ["*.icns", "*.png"]
