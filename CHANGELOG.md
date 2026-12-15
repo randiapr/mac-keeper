@@ -5,6 +5,34 @@ All notable changes to `mac-keeper` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.2.0] - 2026-12-15
+
+### Added
+
+- **Security Hardening & Anomaly Detection (`src/mac_keeper/anomalies.py`)**:
+  - Cross-source PID reconciliation combining `/bin/ps`, `libproc.proc_listallpids()`, `nettop`, and `lsof` with targeted liveness + `/bin/ps -p <pid>` verification (`pid_hidden_from_ps`, `pid_hidden_from_libproc`, `net_only_pid`), while capturing exited timing races as ephemeral records instead of false positives.
+  - Process masquerading and binary integrity checks: symlink- and `/System/` XPC-aware `argv[0]` vs kernel `proc_pidpath()` spoofing (`argv_spoofing`), deleted on-disk executables (`deleted_executable`, ignoring `PermissionError`), volatile `/tmp` execution (`suspicious_exec_path`), and unrelated `mac-keeper` name spoofing (`self_name_spoof`).
+  - Host-vs-process discrepancy accounting (`HostDiscrepancyTracker`) with 3-poll hysteresis comparing physical non-loopback interface rates (`netstat -ibn`, excluding VPN/virtual tunnels) against summed `nettop` rates (`unaccounted_network_io`) and Mach host CPU against summed visible process CPU (`unaccounted_cpu_usage`).
+  - Async macOS code-signature verification (`/usr/bin/codesign`, cached per path/mtime/size) surfaced in `ProcessInspectorWindow`.
+- **Ephemeral Process Watcher (`src/mac_keeper/collectors/ephemeral.py`)**:
+  - Background ~150 ms `libproc` fast PID-delta watcher capturing short-lived processes between poll intervals and during `--snapshot` / `--compare-live` sample delays, plus fork-burst detection (`ephemeral_burst`).
+  - Automatic privileged `/usr/bin/eslogger exec exit` support when running as `root` with Full Disk Access, gracefully falling back to `libproc` with an actionable TCC notice if denied.
+- **SurrealDB Whitelist & Blacklist Policy Tables + Snapshot-vs-Live Validation (`src/mac_keeper/snapshots.py`)**:
+  - Added `process_whitelist` and `process_blacklist` tables in embedded SurrealKV supporting `name`, `path`, `command`, and `glob` match rules (with blacklist-over-whitelist precedence) and idempotent baseline seeding (`seed_whitelist_from_snapshot()`).
+  - Added `SnapshotStore.compare_against_live()` and extended `compare_snapshots()` / `SnapshotStore.compare()` to validate both snapshot-vs-snapshot and snapshot-vs-live diffs against both policy tables (`whitelisted_count`, `blacklisted_count`, `unlisted_count`, `new_unlisted_count`, and `blacklisted_process` / `unlisted_new_process` violations).
+- **Root / `sudo` Elevation & Visibility Transparency**:
+  - Added `--sudo` CLI flag to re-exec cleanly through `/usr/bin/sudo` while preserving flags and the invoking user's `--snapshot-dir`, plus `SUDO_USER` default store resolution and automatic `SUDO_UID:SUDO_GID` ownership restoration on SurrealKV files after writes.
+  - Added explicit per-process `visibility` (`full` / `limited` / `net_only`), provenance `sources`, and host `is_root` / `limited_visibility_count` / `visibility_notice` metadata.
+- **CLI & GUI Audit Views**:
+  - CLI flags: `--sudo`, `--compare-live <BASELINE_ID>`, `--fail-on-blacklist` (exit code `2`), `--list-rules`, `--whitelist-add`, `--blacklist-add`, `--whitelist-remove`, `--blacklist-remove`, `--match-type`, `--rule-note`, `--whitelist-from-snapshot`, `--include-self`, `--eslogger` / `--no-eslogger`, and `--no-ephemeral-watcher`.
+  - GUI **Audit & Alerts** tab (privilege status + copyable `sudo` command, Active Anomalies table, Ephemeral Processes history, and SurrealDB Whitelist/Blacklist Policy Manager), **Compare to Live** and **Whitelist All** controls in `SnapshotsPanel`, policy columns/filters and quick right-click whitelist/blacklist actions across live and diff tables, and expanded `ProcessInspectorWindow` metadata.
+- **Tests**: Expanded `tests/test_mac_keeper.py` to 41 tests (37 non-root unit/smoke tests + 4 live root-mode integration tests in `TestLiveRootMode`).
+
+### Changed
+
+- **Hardened Self-Exclusion (`src/mac_keeper/monitor.py`)**: Removed blanket name-based process exclusion in `is_mac_keeper_process()` and replaced it with multi-hop `ppid` descendant and verified launcher ancestry exclusion (`compute_excluded_pids()`).
+- **Enriched Exports**: Extended CSV and Markdown snapshot exports with `visibility`, `sources`, `policy_status`, `anomaly_codes`, security anomaly tables, and captured ephemeral processes while keeping `schema_version=1` backwards-compatible.
+
 ## [v0.1.2] - 2026-12-15
 
 ### Added

@@ -14,16 +14,18 @@ COLORS = {
     "text_muted": "#9AA4B2",
     "accent": "#4C9AFF",
     "accent_hover": "#69ACFF",
-    "green": "#34D399",      # Incoming data / healthy
+    "green": "#34D399",      # Incoming data / healthy / whitelisted
     "orange": "#FB923C",     # Outgoing data / warning
+    "yellow": "#FBBF24",     # Info / caution
     "purple": "#A78BFA",     # Memory
     "cyan": "#38BDF8",       # CPU
-    "red": "#F87171",        # High CPU / force quit / exited
+    "red": "#F87171",        # High CPU / force quit / exited / anomaly high
     "row_even": "#1B1E24",
     "row_odd": "#20242C",
     "row_select": "#2A4365",
     "banner_bg": "#23324A",
     "warn_bg": "#3A2A1B",
+    "alert_bg": "#4A1D24",
 }
 
 FONT_FAMILY = "SF Pro Text"

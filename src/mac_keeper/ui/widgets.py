@@ -213,6 +213,10 @@ class SortableTable(tk.Frame):
         self.tree.tag_configure("high_cpu", foreground=COLORS["orange"])
         self.tree.tag_configure("new_proc", foreground=COLORS["green"])
         self.tree.tag_configure("exited_proc", foreground=COLORS["red"])
+        self.tree.tag_configure("anomaly_high", foreground=COLORS["red"])
+        self.tree.tag_configure("anomaly_warn", foreground=COLORS["orange"])
+        self.tree.tag_configure("whitelisted", foreground=COLORS["green"])
+        self.tree.tag_configure("limited_vis", foreground=COLORS["text_muted"])
 
         y_scroll = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.tree.yview)
         x_scroll = ttk.Scrollbar(self, orient=tk.HORIZONTAL, command=self.tree.xview)

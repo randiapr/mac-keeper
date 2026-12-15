@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Callable
 
+from mac_keeper.collectors.process import CodeSignatureInfo, inspect_code_signature
 from mac_keeper.formatting import (
     describe_state,
     format_bytes,
@@ -30,16 +31,18 @@ class ProcessInspectorWindow(tk.Toplevel):
         fetch_connections: Callable[[int], list[NetworkConnection]],
         on_signal: Callable[[int, bool], tuple[bool, str]],
         is_historical: bool = False,
+        fetch_signature: Callable[[str], CodeSignatureInfo] | None = None,
     ) -> None:
         super().__init__(parent)
         self._process = process
         self._fetch_connections = fetch_connections
         self._on_signal = on_signal
         self._is_historical = is_historical
+        self._fetch_signature = fetch_signature or inspect_code_signature
 
         self.title(f"Inspect — {process.name} (PID {process.pid})")
-        self.geometry("760x560")
-        self.minsize(640, 460)
+        self.geometry("780x620")
+        self.minsize(660, 500)
         self.configure(bg=COLORS["bg"])
 
         self._build_ui()
@@ -48,6 +51,7 @@ class ProcessInspectorWindow(tk.Toplevel):
             self._populate_connections(process.connections)
         if not is_historical:
             self._refresh_connections_async()
+        self._refresh_signature_async()
 
     def _build_ui(self) -> None:
         top = tk.Frame(self, bg=COLORS["surface"], padx=14, pady=10)
@@ -119,6 +123,11 @@ class ProcessInspectorWindow(tk.Toplevel):
             ("disk_write", "Disk Written"),
             ("started", "Started At"),
             ("conns", "Connections"),
+            ("visibility", "Visibility"),
+            ("sources", "Observed By"),
+            ("policy", "Policy Status"),
+            ("signature", "Code Signature"),
+            ("anomalies", "Anomaly Flags"),
         ]
         for idx, (key, caption) in enumerate(fields):
             r = idx // 2
@@ -235,6 +244,31 @@ class ProcessInspectorWindow(tk.Toplevel):
         )
         self._field_labels["started"].configure(text=format_timestamp(p.start_time))
         self._field_labels["conns"].configure(text=str(p.net_connections_count))
+        self._field_labels["visibility"].configure(
+            text=p.visibility or "full",
+            fg=COLORS["orange"] if p.visibility != "full" else COLORS["green"],
+        )
+        self._field_labels["sources"].configure(text=", ".join(p.sources) if p.sources else "-")
+        policy_txt = (p.policy_status or "unlisted").upper()
+        if p.policy_rule:
+            policy_txt += f" ({p.policy_rule})"
+        policy_fg = (
+            COLORS["red"]
+            if p.policy_status == "blacklisted"
+            else (COLORS["green"] if p.policy_status == "whitelisted" else COLORS["text_muted"])
+        )
+        self._field_labels["policy"].configure(text=policy_txt, fg=policy_fg)
+        self._field_labels["signature"].configure(
+            text="Checking..." if p.executable_path else "Unavailable (no path)",
+            fg=COLORS["text_muted"],
+        )
+        if p.anomaly_codes:
+            self._field_labels["anomalies"].configure(
+                text=", ".join(p.anomaly_codes),
+                fg=COLORS["red"],
+            )
+        else:
+            self._field_labels["anomalies"].configure(text="None", fg=COLORS["green"])
 
         self._cmd_text.configure(state="normal")
         self._cmd_text.delete("1.0", tk.END)
@@ -296,6 +330,31 @@ class ProcessInspectorWindow(tk.Toplevel):
     def _safe_apply_connections(self, conns: list[NetworkConnection]) -> None:
         if self.winfo_exists():
             self._populate_connections(conns)
+
+    def _refresh_signature_async(self) -> None:
+        exe_path = self._process.executable_path
+        if not exe_path:
+            return
+
+        def worker() -> None:
+            info = self._fetch_signature(exe_path)
+            try:
+                self.after(0, lambda: self._safe_apply_signature(info))
+            except tk.TclError:
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _safe_apply_signature(self, info: CodeSignatureInfo) -> None:
+        if not self.winfo_exists():
+            return
+        color = {
+            "apple": COLORS["green"],
+            "signed": COLORS["cyan"],
+            "adhoc": COLORS["orange"],
+            "unsigned": COLORS["red"],
+        }.get(info.status, COLORS["text_muted"])
+        self._field_labels["signature"].configure(text=info.summary or info.status, fg=color)
 
     def _copy_command(self) -> None:
         text = self._process.command or self._process.executable_path or self._process.name

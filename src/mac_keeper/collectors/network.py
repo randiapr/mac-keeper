@@ -6,7 +6,7 @@ import csv
 import io
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mac_keeper.formatting import parse_human_bytes
 from mac_keeper.models import InterfaceStats, NetworkConnection
@@ -21,14 +21,15 @@ class PerProcessNetResult:
     by_pid: dict[int, tuple[int, int]]  # pid -> (bytes_in, bytes_out)
     available: bool
     notice: str = ""
+    names_by_pid: dict[int, str] = field(default_factory=dict)
 
 
-def parse_nettop_csv(output: str) -> dict[int, tuple[int, int]]:
+def parse_nettop_entries(output: str) -> dict[int, tuple[str, int, int]]:
     """Parse `nettop -P -L 1 -J bytes_in,bytes_out -x -n` CSV output.
 
-    Returns mapping of PID -> (bytes_in, bytes_out).
+    Returns mapping of PID -> (process_name, bytes_in, bytes_out).
     """
-    results: dict[int, tuple[int, int]] = {}
+    results: dict[int, tuple[str, int, int]] = {}
     if not output.strip():
         return results
 
@@ -58,17 +59,26 @@ def parse_nettop_csv(output: str) -> dict[int, tuple[int, int]]:
             continue
 
         # Process names may contain dots (e.g. com.apple.WebKit.Networking.1234)
-        _, pid_str = proc_token.rsplit(".", 1)
+        proc_name, pid_str = proc_token.rsplit(".", 1)
         if not pid_str.isdigit():
             continue
 
         pid = int(pid_str)
         bytes_in = parse_human_bytes(row[in_idx])
         bytes_out = parse_human_bytes(row[out_idx])
-        prev_in, prev_out = results.get(pid, (0, 0))
-        results[pid] = (prev_in + bytes_in, prev_out + bytes_out)
+        prev_name, prev_in, prev_out = results.get(pid, (proc_name.strip(), 0, 0))
+        results[pid] = (prev_name or proc_name.strip(), prev_in + bytes_in, prev_out + bytes_out)
 
     return results
+
+
+def parse_nettop_csv(output: str) -> dict[int, tuple[int, int]]:
+    """Parse `nettop -P -L 1 -J bytes_in,bytes_out -x -n` CSV output.
+
+    Returns mapping of PID -> (bytes_in, bytes_out).
+    """
+    entries = parse_nettop_entries(output)
+    return {pid: (b_in, b_out) for pid, (_name, b_in, b_out) in entries.items()}
 
 
 def parse_nettop_process_sockets(output: str) -> list[NetworkConnection]:
@@ -265,8 +275,12 @@ class NetworkCollector:
                 notice=f"Per-process network stats unavailable ({reason}). Showing interface totals.",
             )
 
-        parsed = parse_nettop_csv(proc.stdout)
-        return PerProcessNetResult(by_pid=parsed, available=True)
+        entries = parse_nettop_entries(proc.stdout)
+        return PerProcessNetResult(
+            by_pid={pid: (b_in, b_out) for pid, (_name, b_in, b_out) in entries.items()},
+            available=True,
+            names_by_pid={pid: name for pid, (name, _in, _out) in entries.items() if name},
+        )
 
     def collect_interfaces(self, timeout: float = 3.0) -> list[InterfaceStats]:
         """Collect system-wide network interface bytes in/out via `netstat -ibn`."""
