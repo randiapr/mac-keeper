@@ -1,0 +1,155 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: mac/arm64
+            target: mac-arm64
+            os: macos-14
+          - label: windows/amd64
+            target: windows-amd64
+            os: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run unit tests
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: Build standalone binary (macOS arm64)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          uv run --with "pyinstaller>=6.11" pyinstaller \
+            --noconfirm \
+            --clean \
+            --onefile \
+            --name mac-keeper \
+            --paths src \
+            --collect-all surrealdb \
+            --collect-all surrealdb_embedded \
+            --collect-submodules mac_keeper \
+            --hidden-import tkinter \
+            --hidden-import tkinter.ttk \
+            --hidden-import tkinter.filedialog \
+            --hidden-import tkinter.messagebox \
+            src/mac_keeper/__main__.py
+
+      - name: Build standalone binary (Windows amd64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          uv run --with "pyinstaller>=6.11" pyinstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --name mac-keeper `
+            --paths src `
+            --collect-all surrealdb `
+            --collect-all surrealdb_embedded `
+            --collect-submodules mac_keeper `
+            --hidden-import tkinter `
+            --hidden-import tkinter.ttk `
+            --hidden-import tkinter.filedialog `
+            --hidden-import tkinter.messagebox `
+            src/mac_keeper/__main__.py
+
+      - name: Smoke test binary (macOS arm64)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./dist/mac-keeper --help
+          tmp_dir="$(mktemp -d)"
+          ./dist/mac-keeper --list-snapshots --snapshot-dir "$tmp_dir"
+          rm -rf "$tmp_dir"
+
+      - name: Smoke test binary (Windows amd64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\dist\mac-keeper.exe --help
+          $tmpDir = Join-Path $env:RUNNER_TEMP "mac-keeper-smoke"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+          .\dist\mac-keeper.exe --list-snapshots --snapshot-dir $tmpDir
+          Remove-Item -Recurse -Force $tmpDir
+
+      - name: Package release archive (macOS arm64)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME:-dev-${GITHUB_SHA:0:7}}"
+          mkdir -p release
+          tar -czf "release/mac-keeper-${version}-${{ matrix.target }}.tar.gz" -C dist mac-keeper
+
+      - name: Package release archive (Windows amd64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path "dist\mac-keeper.exe" -DestinationPath "release\mac-keeper-${version}-${{ matrix.target }}.zip" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-keeper-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum mac-keeper-* > checksums.txt
+          cat checksums.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
