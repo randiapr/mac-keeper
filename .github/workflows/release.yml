@@ -19,7 +19,7 @@ jobs:
         include:
           - label: mac/arm64
             target: mac-arm64
-            os: macos-14
+            os: macos-15
           - label: windows/amd64
             target: windows-amd64
             os: windows-latest
